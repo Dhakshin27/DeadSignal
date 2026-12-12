@@ -1,0 +1,130 @@
+<title>Dead Signal</title>
+<meta name="claude:search" content="Dead Signal is a 2.5D sci-fi survival and puzzle game in the browser, built with Three.js. You control two astronauts aboard a damaged spacecraft in Earth orbit, wake a local AI called NOVA and survey the damage in Chapter 1, The Impact. Keyboard and mouse.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+/* Layout: full-bleed 3D view; crew top-left, objective top-right, NOVA above the control bar. */
+:root{color-scheme:dark;--bg:#02040a;--panel:rgba(8,16,24,.84);--line:rgba(111,227,255,.34);--fg:#e3eaee;--dim:#8fa2ae;--cyan:#6fe3ff;--amber:#ffb14a;--red:#ff5a46;--green:#63d69a;
+--disp:"Barlow Condensed","Arial Narrow",sans-serif;--body:"Barlow",system-ui,sans-serif}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 var(--body);overflow:hidden;user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:600 15px var(--disp);letter-spacing:.07em;text-transform:uppercase;color:var(--fg);background:rgba(10,22,32,.85);border:1px solid var(--line);padding:9px 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--cyan);background:rgba(20,52,66,.9)}
+button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--cyan);color:#031016;border-color:var(--cyan)}
+button.primary:hover:not(:disabled){background:#a8efff}
+kbd{font:600 12px var(--disp);border:1px solid var(--line);padding:0 5px;margin-right:7px;color:var(--cyan)}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
+#hud button,#hud #dialogue{pointer-events:auto}
+#crew{position:absolute;top:14px;left:max(16px,env(safe-area-inset-left,0px));display:flex;gap:8px}
+.member{width:172px;padding:8px 11px;background:var(--panel);border-top:2px solid transparent;opacity:.6}
+.member.on{opacity:1;border-top-color:var(--c)}
+.member .name{font:700 22px/1 var(--disp);letter-spacing:.14em;color:var(--c)}
+.member .role,.member .pct{font:500 13px var(--disp);letter-spacing:.04em;color:var(--dim)}
+.bar{height:4px;background:#1b2731;margin:6px 0 3px}.bar i{display:block;height:100%;background:var(--cyan)}.bar.low i{background:var(--red)}
+#objective{position:absolute;top:14px;right:max(16px,env(safe-area-inset-right,0px));width:300px;max-width:calc(100% - 32px);padding:10px 14px;background:var(--panel)}
+#objective h2{margin:0 0 6px;font:600 17px var(--disp);letter-spacing:.1em;text-transform:uppercase;color:var(--amber)}
+.item{display:flex;gap:8px;font-size:14px;padding:2px 0}
+.item::before{content:"";flex:none;width:8px;height:8px;margin-top:6px;border:1px solid var(--dim)}
+.item.done{color:var(--dim);text-decoration:line-through}.item.done::before{background:var(--green);border-color:var(--green)}
+#dialogue{position:absolute;left:50%;transform:translateX(-50%);bottom:70px;width:min(660px,calc(100% - 32px));box-sizing:border-box;padding:11px 16px 12px;background:var(--panel);border:1px solid var(--line);cursor:pointer}
+#speaker{font:700 14px var(--disp);letter-spacing:.2em;color:var(--amber)}
+#dialogue[data-who=nova] #speaker{color:var(--cyan)}
+#line{font-size:17px;min-height:25px}
+#bar{position:absolute;bottom:16px;left:0;right:0;display:flex;justify-content:center;flex-wrap:wrap;gap:8px;padding:0 16px}
+#prompt{position:fixed;transform:translate(-50%,-100%);z-index:3;white-space:nowrap;background:var(--panel);border-color:var(--cyan)}
+.marker{position:fixed;width:11px;height:11px;margin:-6px;transform:rotate(45deg);border:2px solid var(--cyan);box-shadow:0 0 10px var(--cyan);animation:pulse 1.6s ease-in-out infinite;pointer-events:none;z-index:1}
+@keyframes pulse{50%{opacity:.25}}
+#toasts{position:fixed;top:128px;left:50%;transform:translateX(-50%);z-index:4;display:grid;gap:6px;justify-items:center;pointer-events:none;width:max-content;max-width:90%}
+.toast{background:var(--panel);border:1px solid var(--line);padding:6px 14px;font:600 15px var(--disp);letter-spacing:.06em}
+#modal{position:fixed;inset:0;z-index:5;background:rgba(1,4,8,.66);display:grid;place-items:center;padding:16px;box-sizing:border-box}
+#modalBox{width:min(470px,100%);max-height:100%;overflow:auto;box-sizing:border-box;background:rgba(7,15,23,.96);border:1px solid var(--line);padding:18px 20px 20px}
+#modalBox.wrist{width:min(660px,100%);background:radial-gradient(circle at 50% 25%,rgba(14,32,46,.98),rgba(4,9,15,.98));border-color:rgba(111,227,255,.45);box-shadow:0 20px 60px rgba(0,0,0,.8),inset 0 0 28px rgba(111,227,255,.08)}
+#modalHead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+#modalTitle{margin:0;font:700 22px var(--disp);letter-spacing:.14em;text-transform:uppercase;color:var(--cyan)}
+#modalClose{padding:4px 10px}
+#modalBody p{margin:0 0 14px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.watch-unit{display:flex;flex-direction:column;align-items:center;margin:4px 0 14px}
+.watch-strap{width:230px;height:18px;background:repeating-linear-gradient(90deg,#121920 0 14px,#1b242e 14px 18px);border:1px solid #2b3947;border-radius:3px;box-shadow:inset 0 2px 6px rgba(0,0,0,.7)}
+.watch-strap.top{border-bottom:none;border-radius:6px 6px 0 0}
+.watch-strap.bot{border-top:none;border-radius:0 0 6px 6px}
+.watch-body{position:relative;display:flex;align-items:stretch;gap:14px;width:100%;box-sizing:border-box;padding:14px;background:linear-gradient(145deg,#252e38,#131920 55%,#1a222b);border:2px solid #3c4d5e;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.12)}
+.watch-screen{flex:1;min-width:220px;background:radial-gradient(circle at 30% 20%,#0a1e29,#040a10);border:1px solid rgba(111,227,255,.32);border-radius:10px;padding:12px;box-shadow:inset 0 0 20px rgba(0,0,0,.85)}
+.watch-status{display:flex;justify-content:space-between;align-items:center;font:600 12px var(--disp);letter-spacing:.14em;color:var(--dim);padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid rgba(111,227,255,.16)}
+.watch-led{display:inline-flex;align-items:center;gap:6px;color:var(--cyan)}
+.watch-led::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.watch-led.off{color:var(--dim)}.watch-led.off::before{background:#3a4854;box-shadow:none}
+.watch-bays{display:flex;flex-direction:column;justify-content:center;gap:10px;width:210px;padding:10px;background:#0d131a;border:1px solid #283542;border-radius:10px;box-shadow:inset 0 2px 10px rgba(0,0,0,.8)}
+.watch-bays h3{margin:0 0 2px;font:600 12px var(--disp);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.tank{display:grid;grid-template-columns:22px auto;column-gap:10px;align-content:center;width:136px}
+.gauge{grid-row:span 3;width:20px;height:54px;border:1px solid var(--line);border-radius:9px;display:flex;align-items:flex-end;overflow:hidden;background:#050b10}
+.gauge i{display:block;width:100%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}.gauge.low i{background:var(--red);box-shadow:0 0 10px var(--red)}
+.tank b{font:700 20px var(--disp)}.tank span,.tank small{font:500 12px var(--disp);color:var(--dim);letter-spacing:.04em}
+.watch-screen>button{margin-top:10px;width:100%;padding:6px 10px;font-size:13px}
+.card-tray{border-top:1px solid rgba(111,227,255,.18);padding-top:10px}
+.card-tray h3{margin:0 0 8px;font:600 13px var(--disp);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.slot{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;text-align:left;padding:8px 10px;min-height:66px;background:rgba(5,11,17,.85);border:1px dashed rgba(111,227,255,.28);border-radius:4px;transition:transform .12s,border-color .12s,box-shadow .12s}
+.watch-bays .slot{width:100%;min-height:64px;border-left:4px solid #1e2a36;padding-left:12px}
+.card-tray .slot{width:185px;min-height:82px}
+.slot small{color:var(--dim);font:600 10px var(--disp);letter-spacing:.12em;text-transform:uppercase}
+.slot .empty{color:#4b5e6c;font:500 13px var(--disp);letter-spacing:.06em}
+.slot.full{border-style:solid;border-color:var(--c);background:linear-gradient(135deg,rgba(255,255,255,.07),rgba(8,16,24,.95) 55%);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%);box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.watch-bays .slot.full{border-left:5px solid var(--c);padding-left:14px;transform:translateX(3px)}
+.slot.full::before{content:"";position:absolute;top:0;left:0;right:14px;height:3px;background:var(--c);box-shadow:0 0 8px var(--c)}
+.slot.full::after{content:"";position:absolute;right:10px;bottom:8px;width:20px;height:12px;border-radius:2px;background:repeating-linear-gradient(90deg,#d4a84f 0 3px,#8b6824 3px 5px);opacity:.85}
+.slot.full:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.65)}
+.watch-bays .slot.full:hover{transform:translateX(5px)}
+.slot b{font:700 22px/1 var(--disp);color:var(--c);letter-spacing:.08em}
+.slot .cname{font:600 13px var(--disp);letter-spacing:.05em;color:var(--fg);padding-right:26px}
+.slot.selected{outline:2px solid var(--cyan);box-shadow:0 0 18px rgba(111,227,255,.35)}
+@media (max-width:600px){.watch-body{flex-direction:column}.watch-bays{width:100%;box-sizing:border-box}}
+.note{color:var(--dim);font-size:13.5px}.msg{margin:8px 0 0!important;min-height:20px}
+.ask .question{display:block;width:100%;text-align:left;margin-top:8px}
+.glyphs{font:30px/1.4 monospace;color:var(--amber);background:#0d0703;text-align:center;padding:14px;margin-bottom:14px;letter-spacing:.2em}
+#fade{position:fixed;inset:0;z-index:6;background:#000;opacity:0;pointer-events:none;transition:opacity .32s;display:grid;place-items:center}
+#fade.on{opacity:1}
+#fadeText{font:600 22px var(--disp);letter-spacing:.24em;text-transform:uppercase;color:var(--dim)}
+#flash{position:fixed;inset:0;z-index:4;background:#fff3e0;opacity:0;pointer-events:none}
+#flash.go{animation:flash .9s ease-out}
+@keyframes flash{0%{opacity:.95}100%{opacity:0}}
+#intro{position:fixed;inset:0;z-index:7;pointer-events:none}
+#caption{position:absolute;left:0;right:0;bottom:13%;text-align:center;font:600 24px var(--disp);letter-spacing:.3em;text-transform:uppercase;text-shadow:0 1px 8px #000}
+#skip{position:absolute;right:16px;bottom:16px;pointer-events:auto}
+#title{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:6vh max(24px,6vw);background:linear-gradient(0deg,rgba(1,3,8,.94) 8%,rgba(1,3,8,.55) 45%,rgba(1,3,8,0) 75%);overflow:auto}
+#title h1{margin:0;font:700 clamp(46px,10vw,112px)/.92 var(--disp);letter-spacing:.14em;text-wrap:balance}
+#title p{margin:0;max-width:52ch;color:#b9c8d1}
+#title .keys{display:flex;flex-wrap:wrap;gap:6px 18px;font:500 14px var(--disp);letter-spacing:.06em;color:var(--dim)}
+#title button{align-self:flex-start;font-size:19px;padding:12px 30px}
+#nogl{position:fixed;inset:0;z-index:9;display:grid;place-items:center;text-align:center;padding:24px;background:var(--bg)}
+@media (max-width:720px){.member{width:116px}.member .role{display:none}#objective{top:104px;left:16px;right:auto;width:250px}.item{font-size:12.5px}#dialogue{bottom:112px}#line{font-size:15px}}
+@media (prefers-reduced-motion:reduce){.marker,#flash.go{animation:none}}
+</style>
+<canvas id="view" aria-label="Dead Signal game view"></canvas>
+<div id="hud" hidden>
+  <div id="crew"></div>
+  <div id="objective"></div>
+  <div id="dialogue" hidden><div id="speaker"></div><div id="line"></div></div>
+  <div id="bar">
+    <button id="btnWrist" type="button"><kbd>I</kbd>Wrist</button>
+    <button id="btnAsk" type="button"><kbd>N</kbd>Ask NOVA</button>
+    <button id="btnSwitch" type="button"><kbd>Q</kbd>Switch</button>
+    <button id="btnMute" type="button">Sound on</button>
+  </div>
+</div>
+<div id="markers"></div>
+<button id="prompt" type="button" hidden><kbd>E</kbd><span id="promptText"></span></button>
+<div id="toasts" role="status"></div>
+<div id="modal" hidden><div id="modalBox" role="dialog" aria-labelledby="modalTitle"><div id="modalHead"><h2 id="modalTitle"></h2><button id="modalClose" type="button">Esc</button></div><div id="modalBody"></div></div></div>
+<div id="flash"></div>
+<div id="fade"><div id="fadeText"></div></div>
+<div id="intro" hidden><div id="caption"></div><button id="skip" type="button">Skip <kbd>Space</kbd></button></div>
+<div id="title">
+  <h1>DEAD SIGNAL</h1>
+  <p>Two astronauts, a wrecked spacecraft and an onboard AI that knows almost nothing. Chapter 1: The Impact.</p>
+  <div class="keys"><span><kbd>WASD</kbd>Move</span><span><kbd>E</kbd>Interact</span><span><kbd>I</kbd>Wrist computer</span><span><kbd>Q</kbd>Switch astronaut</span><span><kbd>N</kbd>Ask NOVA</span><span><kbd>Space</kbd>Next line</span><span><kbd>M</kbd>Mute</span></div>
+  <button id="start" type="button" class="primary">Start mission</button>
+</div>
+<div id="nogl" hidden><p>This game needs WebGL. Open it in a current version of Chrome or Edge with hardware acceleration turned on.</p></div>
