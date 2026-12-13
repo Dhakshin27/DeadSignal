@@ -3,3 +3,5 @@ node_modules/
 backend/venv/
 __pycache__/
 *.pyc
+.vercelignore
+vercel.json
