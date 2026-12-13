@@ -141,7 +141,7 @@ export function drainOxygen(dt, areaOf) {
   }
   for (const c of Object.values(state.cylinders)) {
     if (!c.owner) continue;
-    const rate = areaOf(c.owner) === 'exterior' ? 0.55 : 0.05; // percent per second
+    const rate = areaOf(c.owner) === 'exterior' ? 0.59 : 0.05; // percent per second
     c.pct = Math.max(0, c.pct - rate * dt);
   }
 }

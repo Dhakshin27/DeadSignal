@@ -69,6 +69,7 @@ export const sfx = {
   alarm() { for (let i = 0; i < 3; i++) tone(660, 0.22, 'square', 0.05, 520, 1800, i * 0.42); },
   spark() { noise(0.12, 0.12, 'highpass', 3500); noise(0.06, 0.1, 'highpass', 5000, 0.08); },
   click() { tone(1500, 0.05, 'square', 0.03); },
+  page() { noise(0.09, 0.14, 'bandpass', 2400); noise(0.07, 0.08, 'highpass', 3600, 0.05); },
   door() { noise(0.9, 0.18, 'bandpass', 500); tone(120, 0.7, 'sawtooth', 0.06, 70, 600); },
   denied() { tone(220, 0.16, 'square', 0.07, null, 1200); tone(180, 0.25, 'square', 0.07, null, 1200, 0.18); },
   pickup() { [880, 1320, 1760].forEach((f, i) => tone(f, 0.25, 'sine', 0.09, null, 6000, i * 0.07)); },
