@@ -1,7 +1,7 @@
-import { state, CREW, cylinderOf, evaSpecialist } from '../core/state.js';
+import { state, CREW, oxygenPct, evaSpecialist } from '../core/state.js';
 import * as ui from '../ui/index.js';
 import { sfx } from '../core/audio.js';
-import { ask, topics, summarizeRepairManual } from '../core/nova.js';
+import { ask, topics, summarizeRepairManual, novaLine } from '../core/nova.js';
 import { f, nova } from './helpers.js';
 
 export function objective() {
@@ -76,17 +76,16 @@ export function objective() {
   };
 }
 
-export function installedAi(game) {
+export async function installedAi(game) {
   f.localAiInstalled = true;
-  ui.say([
-    { ...nova('System boot sequence initiated...'), onStart: () => game.setNova(true) },
-    nova('Local processing module detected.'),
-    nova('Hello! I am NOVA, your local AI assistant.'),
-    nova('How unfortunate. It appears we have experienced a spacecraft collision.'),
-    nova('Running preliminary diagnostics...'),
-    { ...nova('Warning: Multiple systems are offline. Available information is insufficient for a complete damage assessment.'), onStart: () => sfx.warn() },
-    nova('Priority one is air. There is an oxygen reserve locker left of the window.'),
-  ]);
+  game.setNova(true);
+  sfx.warn();
+  const dev = state.stats.aiDevice;
+  const line = await novaLine(
+    `You just booted up on ${dev === 'OFFLINE' ? 'local hardware' : `Intel OpenVINO (${dev})`}. Greet the crew briefly, note the collision damage, and tell them to secure the oxygen reserve locker left of the window immediately because their suit buffer is low.`,
+    'NOVA online. Collision damage detected. Secure the oxygen reserve locker left of the window immediately — your suit buffer is low.',
+  );
+  ui.say([nova(line)]);
 }
 
 export async function installedCard(id) {
@@ -138,18 +137,34 @@ export function openAsk() {
 
 export function oxygenWarnings(dt, game) {
   for (const who of ['A', 'B']) {
-    const tank = cylinderOf(who);
-    if (!tank) continue;
+    const pct = oxygenPct(who);
+    if (!f.oxygenAssigned) {
+      if (pct <= 4 && !game.warned.has(`buf${who}`)) {
+        game.warned.add(`buf${who}`);
+        sfx.warn();
+        ui.toast(`${CREW[who].name}: suit O₂ buffer critical (${Math.ceil(pct)}%)`);
+      }
+      if (pct <= 0) {
+        sfx.alarm();
+        ui.openModal('Mission failed · Suit buffer depleted', (body) => {
+          const p = document.createElement('p');
+          p.textContent = `${CREW[who].name} ran out of suit buffer oxygen before securing the oxygen reserve cylinders.`;
+          body.append(p, ui.button('Retry mission', () => location.reload(), 'primary'));
+        }, { locked: true });
+        return;
+      }
+      continue;
+    }
     for (const level of [10, 5]) {
       const k = `w${level}${who}`;
-      if (tank.pct <= level && !game.warned.has(k)) {
+      if (pct <= level && !game.warned.has(k)) {
         game.warned.add(k);
         sfx.warn();
         ui.say([nova(`${CREW[who].name}: oxygen at ${level} percent. Swap cylinders from the wrist while you are both inside.`)]);
       }
-      if (tank.pct > level + 2) game.warned.delete(k);
+      if (pct > level + 2) game.warned.delete(k);
     }
-    if (tank.pct <= 0 && !f.communicationRestored) {
+    if (pct <= 0 && !f.communicationRestored) {
       sfx.alarm();
       ui.openModal('Mission failed · Oxygen depleted', (body) => {
         const p = document.createElement('p');

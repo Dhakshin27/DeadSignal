@@ -1,6 +1,7 @@
 import { state, CREW, collectCard, CARDS } from '../../core/state.js';
 import * as ui from '../../ui/index.js';
 import { sfx } from '../../core/audio.js';
+import { novaLine } from '../../core/nova.js';
 import { f, nova, crew, speak, survey } from '../helpers.js';
 import { openPowerRepairModal } from '../modals/power.js';
 
@@ -88,7 +89,7 @@ export function exteriorSpots(game) {
     {
       id: 'card', x: 10.4, y: 4.3, r: 2.4, key: () => f.tetherExtended && !f.decryptorFound,
       label: () => (f.decryptorFound ? null : f.tetherExtended ? 'Collect Decryptor card' : 'Reach for the floating card'),
-      use() {
+      async use() {
         if (!f.tetherExtended) {
           sfx.denied();
           return ui.say([
@@ -102,7 +103,11 @@ export function exteriorSpots(game) {
         game.exterior.takeCard();
         sfx.pickup();
         ui.toast(`Collected: ${CARDS.decrypt.name} card`);
-        ui.say([nova('Decryptor card recovered. Since the wrist computer is shared, install it in slot 2 (press I), then head to the engineering keypad.')]);
+        const line = await novaLine(
+          'The EVA crew just picked up the Decryptor card. Tell them to slot it into slot 2 of the shared wrist computer (I) so we can decode the engineering keypad together.',
+          'Decryptor card recovered. Install it in slot 2 of the shared wrist computer (press I), then head to the engineering keypad.',
+        );
+        ui.say([nova(line)]);
       },
     },
   ];

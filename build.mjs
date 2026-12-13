@@ -1,6 +1,11 @@
 import * as esbuild from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync } from 'node:fs';
 
+copyFileSync(
+  'dist/DeadSignal.html',
+  'dist/index.html'
+);
 const out = await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', target: 'es2020', write: false, legalComments: 'eof' });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const page = readFileSync('src/page.html', 'utf8') + `<script>\n${js}</script>\n`;

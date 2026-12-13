@@ -71,7 +71,7 @@ export function makeEngineering() {
 
   const hemi = new THREE.HemisphereLight(0x93a2ad, 0x1c140e, 0.55); scene.add(hemi);
   const key = new THREE.DirectionalLight(0xcdd9e4, 0.8); key.position.set(2, 5, 4); key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(512, 512);
   Object.assign(key.shadow.camera, { left: -9, right: 9, top: 7, bottom: -3 }); key.shadow.bias = -0.0005;
   scene.add(key);
   const warm = [-3, 2.4].map((x, i) => {

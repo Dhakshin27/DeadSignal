@@ -107,10 +107,10 @@ function makeCard(id) {
 
 // ---------- the gauntlet ----------
 function build(storageCount) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
@@ -527,7 +527,7 @@ function mount(body, { onInstallAi, onInstallCard, areaOf }) {
     K.swap.position.z = 0.33 - (pressed > 0 ? 0.08 : 0);
     K.alarm.intensity = state.flags.externalWiringRepaired ? 0.2 : 0.8 + 0.7 * Math.sin(t * 2.6);
 
-    if ((screenTimer -= dt) <= 0) { screenTimer = 1 / 20; drawScreen(K.screenTex, { t, message: message || idle(), warn, areaOf }); }
+    if ((screenTimer -= dt) <= 0) { screenTimer = 1 / 8; drawScreen(K.screenTex, { t, message: message || idle(), warn, areaOf }); }
 
     K.camera.updateMatrixWorld();
     for (const s of slots) project(s.btn, s.x, s.y, s.z, CARD_W, CARD_H);

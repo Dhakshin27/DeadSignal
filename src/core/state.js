@@ -33,6 +33,17 @@ const makePanelWires = () => {
   const ports = ['P1', 'P2', 'P3', 'P4'].sort(() => Math.random() - 0.5);
   return { Red: ports[0], Blue: ports[1], Yellow: ports[2], Cyan: ports[3] };
 };
+const makeThermalLayout = () => ({
+  coolTop: Math.random() < 0.5,
+  start: {
+    V1: Math.random() < 0.4,
+    V2: Math.random() < 0.6,
+    V3: Math.random() < 0.4,
+    V4: Math.random() < 0.6,
+    V5: true,
+    V6: Math.random() < 0.7,
+  },
+});
 const CIPHER = makeCipher();
 
 export const state = {
@@ -44,6 +55,7 @@ export const state = {
   wireMap: makeWires(),
   panelLevers: makePanelLevers(),
   panelWireMap: makePanelWires(),
+  thermalLayout: makeThermalLayout(),
   flags: {
     introDone: false, drawerOpen: false, localAiFound: false, localAiInstalled: false,
     oxygenOpen: false, oxygenAssigned: false,
@@ -59,6 +71,8 @@ export const state = {
   stats: {
     startedAt: null,
     completedAt: null,
+    aiDevice: 'OFFLINE',
+    aiAvailableDevices: [],
     aiQueries: 0,
     aiOpenVinoReplies: 0,
     aiFallbackReplies: 0,
@@ -67,7 +81,10 @@ export const state = {
     crewSwitches: 0,
     debrisHits: 0,
     tetherChanges: 0,
+    frames: 0,
+    gpuInfo: null,
   },
+  suitBuffer: { A: 8, B: 8 },
   inventory: {
     active: [null, null],   // slot 0 is reserved for Local AI
     storage: [null, null, null],
@@ -79,6 +96,7 @@ export const state = {
 };
 
 export const cylinderOf = (who) => Object.values(state.cylinders).find((c) => c.owner === who);
+export const oxygenPct = (who) => (state.flags.oxygenAssigned ? cylinderOf(who)?.pct ?? 0 : state.suitBuffer[who]);
 
 // Whoever holds the fuller oxygen cylinder is cleared for EVA spacewalks.
 export function evaSpecialist() {
@@ -115,6 +133,12 @@ export function moveCard(from, to) {
 
 export function drainOxygen(dt, areaOf) {
   if (state.flags.communicationRestored) return;
+  if (!state.flags.oxygenAssigned) {
+    for (const who of ['A', 'B']) {
+      state.suitBuffer[who] = Math.max(0, state.suitBuffer[who] - 0.12 * dt);
+    }
+    return;
+  }
   for (const c of Object.values(state.cylinders)) {
     if (!c.owner) continue;
     const rate = areaOf(c.owner) === 'exterior' ? 0.55 : 0.05; // percent per second

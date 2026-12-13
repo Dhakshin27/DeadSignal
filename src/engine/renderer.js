@@ -17,7 +17,7 @@ export function createRenderer(areas) {
   }
 
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
 
@@ -38,7 +38,7 @@ export function createRenderer(areas) {
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const pr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const pr = Math.min(window.devicePixelRatio || 1, 1.25);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     composer.setPixelRatio(pr);
@@ -49,5 +49,21 @@ export function createRenderer(areas) {
   window.addEventListener('resize', resize);
   resize();
 
-  return { camera, composer, renderPass };
+  let gpuName = 'WebGL GPU';
+  try {
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg) gpuName = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || gpuName;
+  } catch { /* ignore */ }
+
+  return {
+    camera,
+    composer,
+    renderPass,
+    getInfo: () => ({
+      gpuName,
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+    }),
+  };
 }

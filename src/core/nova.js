@@ -4,6 +4,19 @@ import { state, cylinderOf, CREW, evaSpecialist } from './state.js';
 // Local OpenVINO inference service (e.g. BlackOut/backend/server.py on port 8000).
 // Falls back to scripted replies automatically if the local server is not running.
 export const LOCAL_AI_URL = 'http://127.0.0.1:8000/nova';
+const HEALTH_URL = 'http://127.0.0.1:8000/health';
+
+export async function probeOpenVino() {
+  try {
+    const r = await fetch(HEALTH_URL, { signal: AbortSignal.timeout(2500) });
+    if (!r.ok) return;
+    const data = await r.json();
+    if (data.device) state.stats.aiDevice = data.device;
+    if (Array.isArray(data.available_devices)) state.stats.aiAvailableDevices = data.available_devices;
+  } catch {
+    state.stats.aiDevice = 'OFFLINE';
+  }
+}
 
 export function cardContexts() {
   const active = state.inventory.active.filter(Boolean);
@@ -130,16 +143,45 @@ export async function ask(topic, question, extra = {}) {
         }),
         signal: AbortSignal.timeout(20000),
       });
-      const { reply } = await r.json();
-      if (typeof reply === 'string' && reply.trim()) {
+      const data = await r.json();
+      if (data.device) state.stats.aiDevice = data.device;
+      if (typeof data.reply === 'string' && data.reply.trim()) {
         state.stats.aiOpenVinoReplies += 1;
-        state.stats.aiTotalLatencyMs += performance.now() - t0;
-        return reply.trim();
+        state.stats.aiTotalLatencyMs += typeof data.latency_ms === 'number' ? data.latency_ms : (performance.now() - t0);
+        return data.reply.trim();
       }
     } catch { /* fall back if local OpenVINO server is offline */ }
   }
   state.stats.aiFallbackReplies += 1;
   return scripted(topic);
+}
+
+// Generates live in-world NOVA dialogue from OpenVINO, with a concise fallback if offline.
+export async function novaLine(eventPrompt, fallback) {
+  state.stats.aiQueries += 1;
+  const t0 = performance.now();
+  try {
+    const ctx = context();
+    const r = await fetch(LOCAL_AI_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mission_state: { ...ctx.mission, oxygen: ctx.oxygen, learned: ctx.learned },
+        installed_cards: ctx.installedCards,
+        card_contexts: cardContexts(),
+        player_query: eventPrompt,
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const data = await r.json();
+    if (data.device) state.stats.aiDevice = data.device;
+    if (typeof data.reply === 'string' && data.reply.trim()) {
+      state.stats.aiOpenVinoReplies += 1;
+      state.stats.aiTotalLatencyMs += typeof data.latency_ms === 'number' ? data.latency_ms : (performance.now() - t0);
+      return data.reply.trim();
+    }
+  } catch { /* offline fallback */ }
+  state.stats.aiFallbackReplies += 1;
+  return fallback;
 }
 
 export async function decryptAccessCode() {
@@ -168,9 +210,11 @@ export async function getPowerGuidance() {
     'Give me the exact terminal wiring for the Red, Blue, and Yellow leads on the external power coupling.',
   );
   const { Red, Blue, Yellow } = state.wireMap;
-  return reply.includes(Red) && reply.includes(Blue) && reply.includes(Yellow)
-    ? reply
-    : `${reply} Pinout: Red -> ${Red}, Blue -> ${Blue}, Yellow -> ${Yellow}.`;
+  const exact = `Pinout: Red→${Red}, Blue→${Blue}, Yellow→${Yellow}`;
+  const ok = new RegExp(`Red\\W*${Red}`, 'i').test(reply)
+    && new RegExp(`Blue\\W*${Blue}`, 'i').test(reply)
+    && new RegExp(`Yellow\\W*${Yellow}`, 'i').test(reply);
+  return ok ? reply : `${reply} (${exact})`;
 }
 
 export async function getPanelBreakerHint() {
@@ -180,7 +224,8 @@ export async function getPanelBreakerHint() {
     'Give a clear hint for the 5 breaker levers (L1 through L5, UP or DOWN) on the engineering distribution panel.',
   );
   const seq = state.panelLevers.map((v, i) => `L${i + 1}:${v}`).join(', ');
-  return reply.includes('L1') && reply.includes('L5') ? reply : `${reply} (${seq})`;
+  const ok = state.panelLevers.every((v, i) => new RegExp(`L${i + 1}\\W*${v}`, 'i').test(reply));
+  return ok ? reply : `${reply} (${seq})`;
 }
 
 export async function getPanelWireHint() {
@@ -190,7 +235,10 @@ export async function getPanelWireHint() {
     'Give the exact port mapping (P1-P4) for Red, Blue, Yellow, and Cyan wires on the engineering distribution panel.',
   );
   const { Red, Blue, Yellow, Cyan } = state.panelWireMap;
-  return reply.includes(Red) && reply.includes(Blue) && reply.includes(Yellow) && reply.includes(Cyan)
-    ? reply
-    : `${reply} (Red→${Red}, Blue→${Blue}, Yellow→${Yellow}, Cyan→${Cyan})`;
+  const exact = `Red→${Red}, Blue→${Blue}, Yellow→${Yellow}, Cyan→${Cyan}`;
+  const ok = new RegExp(`Red\\W*${Red}`, 'i').test(reply)
+    && new RegExp(`Blue\\W*${Blue}`, 'i').test(reply)
+    && new RegExp(`Yellow\\W*${Yellow}`, 'i').test(reply)
+    && new RegExp(`Cyan\\W*${Cyan}`, 'i').test(reply);
+  return ok ? reply : `${reply} (${exact})`;
 }

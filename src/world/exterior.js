@@ -114,7 +114,7 @@ export function makeExterior() {
   const tether = new THREE.Line(tGeo, new THREE.LineBasicMaterial({ color: 0xd8b060 })); tether.frustumCulled = false; scene.add(tether);
 
   const sun = new THREE.DirectionalLight(0xfff1df, 2.3); sun.position.set(-8, 10, 9); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 9, bottom: -8 }); sun.shadow.bias = -0.0006;
   scene.add(sun);
   scene.add(new THREE.HemisphereLight(0x1a2436, 0x2f6bb8, 0.75));

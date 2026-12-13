@@ -1,5 +1,5 @@
 // Minimal HUD: who you are, how much air, and the one thing to do next.
-import { state, CREW, cylinderOf } from '../core/state.js';
+import { state, CREW, oxygenPct } from '../core/state.js';
 import { $, el } from './dom.js';
 
 const LOW = 15;
@@ -298,7 +298,7 @@ function mount() {
 
 function updateCrew(who, areaName) {
   const view = ui.crew[who];
-  const pct = cylinderOf(who)?.pct;
+  const pct = oxygenPct(who);
   const active = who === state.active;
   const has = pct != null;
   const clamped = has ? Math.max(0, Math.min(100, pct)) : 0;
@@ -310,7 +310,7 @@ function updateCrew(who, areaName) {
 
   view.area.textContent = areaName || '';
   view.fill.style.width = `${clamped}%`;
-  view.pct.textContent = has ? `${Math.ceil(pct)}%` : '—';
+  view.pct.textContent = has ? (state.flags.oxygenAssigned ? `${Math.ceil(pct)}%` : `BUF ${Math.ceil(pct)}%`) : '—';
 }
 
 // Shows the first unfinished item, with its position in the list.
@@ -348,7 +348,7 @@ function updateObjective(objective) {
 
 export function updateHud(objective, areaName) {
   mount();
-  const o2 = (w) => cylinderOf(w)?.pct;
+  const o2 = (w) => oxygenPct(w);
   const key = [
     state.active,
     areaName,
@@ -356,6 +356,8 @@ export function updateHud(objective, areaName) {
     Math.ceil(o2('B') ?? -1),
     JSON.stringify(objective),
     state.flags.localAiInstalled,
+    state.flags.oxygenAssigned,
+    state.stats.aiDevice,
   ].join('|');
   if (key === lastHud) return;
   lastHud = key;
@@ -363,5 +365,7 @@ export function updateHud(objective, areaName) {
   updateCrew('A', areaName);
   updateCrew('B', areaName);
   updateObjective(objective);
-  $('btnAsk').disabled = !state.flags.localAiInstalled;
+  const askBtn = $('btnAsk');
+  askBtn.disabled = !state.flags.localAiInstalled;
+  askBtn.innerHTML = `<kbd>N</kbd>Ask NOVA · ${state.stats.aiDevice}`;
 }

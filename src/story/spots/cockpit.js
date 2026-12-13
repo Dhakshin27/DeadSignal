@@ -1,6 +1,7 @@
 import { state, CREW, collectCard, CARDS, evaSpecialist } from '../../core/state.js';
 import * as ui from '../../ui/index.js';
 import { sfx } from '../../core/audio.js';
+import { novaLine } from '../../core/nova.js';
 import { f, nova, crew, speak, needAir, survey, allSystemsRestored } from '../helpers.js';
 import { chooseOxygen } from '../modals/oxygen.js';
 import { openMissionComplete } from '../modals/complete.js';
@@ -145,7 +146,7 @@ export function cockpitSpots(game) {
             : 'Current tether limit: 13.6m (Standard safety lock). Releasing the spool extends EVA reach to 18.5m.';
           const row = document.createElement('div');
           row.className = 'row';
-          const toggle = ui.button(f.tetherExtended ? 'Revert to 13.6m' : 'Extend to 18.5m', () => {
+          const toggle = ui.button(f.tetherExtended ? 'Revert to 13.6m' : 'Extend to 18.5m', async () => {
             f.tetherExtended = !f.tetherExtended;
             state.stats.tetherChanges += 1;
             c.setTetherExtended(f.tetherExtended);
@@ -154,7 +155,11 @@ export function cockpitSpots(game) {
             ui.closeModal();
             ui.toast(f.tetherExtended ? 'EVA tether extended to 18.5m' : 'EVA tether reverted to 13.6m');
             if (f.tetherExtended && f.localAiInstalled) {
-              ui.say([nova(`Tether lock released. ${CREW[evaSpecialist()].name} can now reach the Decryptor card past the antenna mast.`)]);
+              const line = await novaLine(
+                `Tether winch released to 18.5m. Tell ${CREW[evaSpecialist()].name} they can now reach the floating Decryptor card past the antenna mast.`,
+                `Tether lock released. ${CREW[evaSpecialist()].name} can now reach the Decryptor card past the antenna mast.`,
+              );
+              ui.say([nova(line)]);
             }
           }, 'primary');
           row.append(toggle, ui.button('Keep current', ui.closeModal));

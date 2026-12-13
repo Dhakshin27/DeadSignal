@@ -1,7 +1,10 @@
+import os
+import time
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+import openvino as ov
 import openvino_genai as ov_genai
 
 app = FastAPI()
@@ -13,9 +16,30 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Use "CPU", "GPU", or "NPU" depending on your Intel hardware
+# Auto-select Intel NPU on Core Ultra AI PCs, falling back to GPU or CPU.
+core = ov.Core()
+AVAILABLE_DEVICES = list(core.available_devices)
+env_dev = os.environ.get("NOVA_DEVICE")
+if env_dev and env_dev in AVAILABLE_DEVICES:
+    ACTIVE_DEVICE = env_dev
+elif "NPU" in AVAILABLE_DEVICES:
+    ACTIVE_DEVICE = "NPU"
+elif "GPU" in AVAILABLE_DEVICES:
+    ACTIVE_DEVICE = "GPU"
+else:
+    ACTIVE_DEVICE = "CPU"
+
 MODEL_DIR = Path(__file__).resolve().parent / "models" / "nova-model"
-pipe = ov_genai.LLMPipeline(str(MODEL_DIR), "CPU")
+pipe = ov_genai.LLMPipeline(str(MODEL_DIR), ACTIVE_DEVICE)
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "device": ACTIVE_DEVICE,
+        "available_devices": AVAILABLE_DEVICES,
+        "model": "nova-model",
+    }
 
 class NovaRequest(BaseModel):
     mission_state: dict
@@ -62,11 +86,13 @@ def ask_nova(req: NovaRequest):
     prompt = f"<|im_start|>system\n{system_prompt}<|im_end|>\n<|im_start|>user\n{req.player_query}<|im_end|>\n<|im_start|>assistant\n"
     
     config = ov_genai.GenerationConfig()
-    config.max_new_tokens = 120
+    config.max_new_tokens = 90
     config.temperature = 0.25
     
+    t0 = time.perf_counter()
     reply = pipe.generate(prompt, config).strip()
+    latency_ms = round((time.perf_counter() - t0) * 1000)
     if req.decrypt_code and "ai" in req.installed_cards and "decrypt" in req.installed_cards:
         if req.decrypt_code not in reply:
             reply = f"{reply} Access code: {req.decrypt_code}."
-    return {"reply": reply}
+    return {"reply": reply, "device": ACTIVE_DEVICE, "latency_ms": latency_ms}

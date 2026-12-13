@@ -117,7 +117,7 @@ export function makeCockpit() {
   // Lights
   const hemi = new THREE.HemisphereLight(0x8fa9c8, 0x1a1410, 0.55); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0x9fc4ff, 1.5); sun.position.set(-2, 5, 4);
-  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  sun.castShadow = true; sun.shadow.mapSize.set(512, 512);
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 7, bottom: -3 }); sun.shadow.bias = -0.0005;
   scene.add(sun);
   const earthshine = new THREE.PointLight(0x5c9dff, 9, 7, 1.8); earthshine.position.set(0, 2.6, -2.2); scene.add(earthshine);
@@ -190,7 +190,7 @@ export function makeCockpit() {
       drawerT += (drawerTarget - drawerT) * Math.min(1, dt * 5); drawer.position.z = drawerT * 0.48;
       oxyT += (oxyTarget - oxyT) * Math.min(1, dt * 4); oxyDoor.rotation.y = -oxyT * 2.0;
       if (card.visible) card.material.emissiveIntensity = 2 + Math.sin(t * 4);
-      if ((redraw -= dt) <= 0) { redraw = 0.18; screens.forEach((s) => paint(s, t)); }
+      if ((redraw -= dt) <= 0) { redraw = 0.36; screens.forEach((s) => paint(s, t)); }
       const pulse = damaged ? 0.55 + 0.45 * Math.sin(t * 2.6) : 0;
       alarms.forEach((a) => { a.l.intensity = 1.5 + pulse * 7; a.l.visible = damaged; a.lens.emissiveIntensity = damaged ? 0.5 + pulse * 3 : 0.1; });
       for (const b of buttons) b.m.emissiveIntensity = damaged ? (Math.sin(t * 3 + b.ph) > 0.4 ? 1.8 : 0.1) : 1.2;

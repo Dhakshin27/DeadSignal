@@ -7,6 +7,7 @@ import { makeEngineering } from './world/engineering.js';
 import { makeExterior } from './world/exterior.js';
 import { makeAstronaut } from './world/astronaut.js';
 import * as story from './story/index.js';
+import { probeOpenVino } from './core/nova.js';
 import { createRenderer } from './engine/renderer.js';
 import { createCameraController } from './engine/camera.js';
 import { moveCrew, animateCrew } from './engine/physics.js';
@@ -16,7 +17,7 @@ import { bindInput } from './engine/input.js';
 
 const areas = { cockpit: makeCockpit(), engineering: makeEngineering(), exterior: makeExterior() };
 const AREA_NAMES = { cockpit: 'Cockpit', engineering: 'Engineering', exterior: 'Hull exterior' };
-const { camera, composer, renderPass } = createRenderer(areas);
+const { camera, composer, renderPass, getInfo } = createRenderer(areas);
 const cam = createCameraController(camera);
 const updatePrompt = createPromptUpdater(camera);
 
@@ -125,27 +126,29 @@ function frame(now) {
     moveCrew(dt, held, crew, areas, playing, (s) => cam.addShake(s));
     if (mode === 'play') {
       ui.updateDialogue(dt);
-      if (state.flags.oxygenAssigned && !busy) {
+      if (!busy) {
         drainOxygen(dt, game.areaOf);
         story.oxygenWarnings(dt, game);
       }
     }
+    animateCrew(dt, clock, crew, areas.exterior);
+    const area = areas[mode === 'play' ? crew[state.active].area : 'cockpit'];
+    area.update(dt, clock);
+    setOutside(area.id === 'exterior');
+    cam.update(dt, clock, mode, intro.time, crew[state.active]);
+    near = updatePrompt(crew[state.active], spots, playing);
+    if (mode === 'play') ui.updateHud(story.objective(), AREA_NAMES[crew[state.active].area]);
+    renderPass.scene = area.scene;
+    composer.render();
+    state.stats.frames += 1;
+    state.stats.gpuInfo = getInfo();
   } else {
     setThrust(0);
   }
-
-  animateCrew(dt, clock, crew, areas.exterior);
-  const area = areas[mode === 'play' ? crew[state.active].area : 'cockpit'];
-  area.update(dt, clock);
-  setOutside(area.id === 'exterior');
-  cam.update(dt, clock, mode, intro.time, crew[state.active]);
-  near = updatePrompt(crew[state.active], spots, playing);
-  if (mode === 'play') ui.updateHud(story.objective(), AREA_NAMES[crew[state.active].area]);
-  renderPass.scene = area.scene;
-  composer.render();
 }
 
 areas.cockpit.setDamaged(false);
+probeOpenVino();
 requestAnimationFrame(frame);
 
 window.__deadSignal = { state, crew, areas, get mode() { return mode; }, get busy() { return busy; }, get near() { return near?.id; } };

@@ -5,7 +5,7 @@ float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
 mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p*=2.03;a*=.5;}return v;}`;
+float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<3;i++){v+=a*noise(p);p*=2.03;a*=.5;}return v;}`;
 
 export function makeEarth(radius, position) {
   const group = new THREE.Group(); group.position.copy(position);
@@ -35,7 +35,7 @@ export function makeEarth(radius, position) {
         #include <colorspace_fragment>
       }`,
   });
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 96, 64), mat));
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 32), mat));
   const halo = new THREE.ShaderMaterial({
     transparent: true, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false,
     vertexShader: `varying vec3 vN;varying vec3 vW;void main(){vN=normalize(mat3(modelMatrix)*normal);
@@ -45,7 +45,7 @@ export function makeEarth(radius, position) {
       float i=pow(clamp(d/.34,0.,1.),2.4);
       gl_FragColor=vec4(vec3(.20,.48,1.)*i,i);}`,
   });
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 1.045, 96, 64), halo));
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 1.045, 48, 32), halo));
   group.userData.update = (t) => { mat.uniforms.time.value = t; };
   return group;
 }
