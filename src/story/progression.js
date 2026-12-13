@@ -1,7 +1,7 @@
 import { state, CREW, oxygenPct, evaSpecialist } from '../core/state.js';
 import * as ui from '../ui/index.js';
 import { sfx } from '../core/audio.js';
-import { ask, topics, summarizeRepairManual, novaLine } from '../core/nova.js';
+import { ask, topics, novaLine } from '../core/nova.js';
 import { f, nova } from './helpers.js';
 
 export function objective() {
@@ -91,9 +91,7 @@ export async function installedAi(game) {
 export async function installedCard(id) {
   if (id === 'repair' && !state.learned.has('repairSummary')) {
     state.learned.add('repairSummary');
-    ui.toast('NOVA is summarizing the Repair Manual...');
-    const summary = await summarizeRepairManual();
-    if (summary) ui.say([nova(summary)]);
+    ui.say([nova('Repair Protocol ROM loaded. I have read the full manual—ask me whenever you need wiring pinouts, breaker sequences, or repair steps.')]);
   } else if (id === 'thermal' && !state.learned.has('thermalIntro')) {
     state.learned.add('thermalIntro');
     ui.say([nova('Thermal Vision online. Inspect Maintenance 04 in Engineering to isolate coolant from exhaust heat.')]);
