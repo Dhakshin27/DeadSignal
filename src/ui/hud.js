@@ -1,10 +1,12 @@
-// Minimal HUD: who you are, how much air, and the one thing to do next.
+// Minimal HUD: who you are, how much air, the one thing to do next, and optional HW telemetry.
 import { state, CREW, oxygenPct } from '../core/state.js';
 import { $, el } from './dom.js';
 
 const LOW = 15;
 const CRITICAL = 5;
 const TICK_MS = 1600; // how long a finished objective stays on screen
+const TELEMETRY_URL = 'http://127.0.0.1:8000/telemetry';
+const TELEMETRY_POLL_MS = 1500;
 
 const CSS = `
 #crew.min, #objective.min {
@@ -25,11 +27,71 @@ const CSS = `
 #crew.min[hidden], #objective.min[hidden] { display: none; }
 
 /* ==========================================================================
-   TOP-LEFT: REWORKED CHARACTER & OXYGEN DISPLAY
+   TOP-LEFT: REWORKED CHARACTER & OXYGEN DISPLAY + HW THROTTLE OVERLAY
    ========================================================================== */
 #crew.min {
   left: max(24px, env(safe-area-inset-left, 0px));
 }
+
+.hw-toggle {
+  pointer-events: auto;
+  margin-bottom: 10px;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e6eef7;
+  background: rgba(14, 21, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  cursor: pointer;
+  text-shadow: none;
+}
+
+.hw-toggle[aria-pressed="true"] {
+  border-color: #63b3ed;
+  color: #ffffff;
+}
+
+#hw-throttle {
+  pointer-events: none;
+  margin-top: 12px;
+  padding: 8px 10px;
+  min-width: 230px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #f4f7fa;
+  background: rgba(10, 16, 24, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  backdrop-filter: blur(4px);
+  text-shadow: none;
+}
+
+#hw-throttle[hidden] { display: none; }
+
+.hw-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: rgba(208, 223, 238, 0.72);
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.hw-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hw-ok { color: #8ce9b5; }
+.hw-bad { color: #ff6b6b; }
+.hw-na { color: rgba(214, 226, 238, 0.65); }
 
 .m-list {
   display: flex;
@@ -244,6 +306,116 @@ const CSS = `
 
 let ui = null;
 let lastHud = '';
+let hwOpen = false;
+let hwTimer = 0;
+let fpsVal = null;
+let fpsRaf = 0;
+
+function startFpsSampler() {
+  if (fpsRaf) return;
+  let frames = 0;
+  let lastT = performance.now();
+  const tick = (now) => {
+    frames += 1;
+    const elapsed = now - lastT;
+    if (elapsed >= 750) {
+      fpsVal = Math.round((frames * 1000) / elapsed);
+      frames = 0;
+      lastT = now;
+    }
+    fpsRaf = requestAnimationFrame(tick);
+  };
+  fpsRaf = requestAnimationFrame(tick);
+}
+
+function throttleClass(val) {
+  if (!val || val === 'UNAVAILABLE' || val === 'OFFLINE') return 'hw-na';
+  if (val === 'NONE') return 'hw-ok';
+  return 'hw-bad';
+}
+
+function renderHwPanel(panel, data) {
+  const fmt = (v, s = '') => (v === null || v === undefined ? '—' : `${v}${s}`);
+  const npuRole = data.npu?.active_for_nova ? 'ACTIVE' : (data.npu?.available ? 'IDLE' : 'N/A');
+  const npuLat = data.npu?.last_latency_ms != null ? `${data.npu.last_latency_ms}ms` : '—';
+  const gpuRole = data.gpu?.active_for_nova ? 'NOVA+GFX' : 'GFX';
+  const cpuClock = data.cpu?.freq_mhz ? `${data.cpu.freq_mhz}MHz` : '—';
+  const aiDev = data.active_device || state.stats.aiDevice || '—';
+  const fpsText = fpsVal != null ? `${fpsVal} FPS` : '— FPS';
+
+  panel.innerHTML = `
+    <div class="hw-meta">
+      <span>AI: ${aiDev}</span>
+      <span>${fpsText}</span>
+    </div>
+    <div class="hw-row">
+      <span>NPU (${npuRole}) · ${npuLat}</span>
+      <span class="${throttleClass(data.npu?.throttle)}">${data.npu?.throttle ?? 'N/A'}</span>
+    </div>
+    <div class="hw-row">
+      <span>GPU (${gpuRole}) · ${fmt(data.gpu?.usage_pct, '%')}</span>
+      <span class="${throttleClass(data.gpu?.throttle)}">${data.gpu?.throttle ?? 'N/A'}</span>
+    </div>
+    <div class="hw-row">
+      <span>CPU · ${fmt(data.cpu?.usage_pct, '%')} · ${cpuClock}</span>
+      <span class="${throttleClass(data.cpu?.throttle)}">${data.cpu?.throttle ?? 'N/A'}</span>
+    </div>
+  `;
+}
+
+async function pollTelemetry(panel) {
+  if (!hwOpen || !panel) return;
+  try {
+    const r = await fetch(TELEMETRY_URL, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error('telemetry error');
+    const data = await r.json();
+    if (data.active_device) state.stats.aiDevice = data.active_device;
+    renderHwPanel(panel, data);
+  } catch {
+    renderHwPanel(panel, {
+      npu: { available: false, active_for_nova: false, last_latency_ms: null, throttle: 'OFFLINE' },
+      gpu: { available: false, active_for_nova: false, usage_pct: null, throttle: 'OFFLINE' },
+      cpu: { usage_pct: null, freq_mhz: null, max_freq_mhz: null, throttle: 'OFFLINE' },
+    });
+  }
+}
+
+function mountHwControls(crewContainer) {
+  let btn = document.getElementById('btnHwThrottle');
+  let panel = document.getElementById('hw-throttle');
+
+  if (!btn) {
+    btn = el('button', 'hw-toggle');
+    btn.id = 'btnHwThrottle';
+    btn.type = 'button';
+    btn.textContent = 'HW Throttle';
+    btn.setAttribute('aria-pressed', String(hwOpen));
+    crewContainer.prepend(btn);
+  }
+
+  if (!panel) {
+    panel = el('div');
+    panel.id = 'hw-throttle';
+    panel.hidden = !hwOpen;
+    crewContainer.append(panel);
+  }
+
+  if (!btn.dataset.bound) {
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+      hwOpen = !hwOpen;
+      btn.setAttribute('aria-pressed', String(hwOpen));
+      panel.hidden = !hwOpen;
+      clearInterval(hwTimer);
+      hwTimer = 0;
+      if (hwOpen) {
+        startFpsSampler();
+        pollTelemetry(panel);
+        hwTimer = setInterval(() => pollTelemetry(panel), TELEMETRY_POLL_MS);
+      }
+    });
+  }
+}
 
 function makeCrew(who) {
   const root = el('div', 'm-crew');
@@ -269,7 +441,10 @@ function makeCrew(who) {
 function mount() {
   const crew = $('crew');
   const objective = $('objective');
-  if (ui && crew.contains(ui.crew.A.root)) return;
+  if (ui && crew.contains(ui.crew.A.root)) {
+    mountHwControls(crew);
+    return;
+  }
 
   if (!document.getElementById('hud-min-css')) {
     const style = el('style');
@@ -286,6 +461,7 @@ function mount() {
   const list = el('div', 'm-list');
   list.append(A.root, B.root);
   crew.replaceChildren(list);
+  mountHwControls(crew);
 
   const title = el('div', 'm-title');
   const task = el('div', 'm-task');
