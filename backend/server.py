@@ -1,5 +1,6 @@
 import os
 import subprocess
+import threading
 import time
 from pathlib import Path
 from fastapi import FastAPI
@@ -102,11 +103,52 @@ def get_cpu_telemetry() -> dict:
     }
 
 
-def get_gpu_telemetry() -> dict:
-    throttle = "UNAVAILABLE"
-    util_pct = None
-    name = "GPU"
+GPU_NAME = "GPU"
+if "GPU" in AVAILABLE_DEVICES:
+    try:
+        GPU_NAME = core.get_property("GPU", "FULL_DEVICE_NAME") or "Intel GPU"
+    except Exception:
+        GPU_NAME = "Intel GPU"
 
+_gpu_cache = {"util_pct": None, "throttle": "NONE" if "GPU" in AVAILABLE_DEVICES else "UNAVAILABLE", "name": GPU_NAME, "ts": 0.0}
+_gpu_sampling = False
+
+
+def _sample_windows_gpu():
+    global _gpu_sampling
+    try:
+        out = subprocess.check_output(
+            ["typeperf", r"\GPU Engine(*engtype_3D)\Utilization Percentage", "-sc", "1"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=3.0,
+        )
+        lines = [ln.strip() for ln in out.splitlines() if ln.strip().startswith('"') and not ln.startswith('"(PDH-CSV')]
+        if lines:
+            vals = []
+            for cell in lines[-1].split(",")[1:]:
+                try:
+                    vals.append(float(cell.strip().strip('"')))
+                except ValueError:
+                    pass
+            util = round(min(100.0, sum(vals)), 1)
+            _gpu_cache["util_pct"] = util
+            _gpu_cache["throttle"] = "THROTTLED" if util >= 98.0 else "NONE"
+    except Exception:
+        pass
+    finally:
+        _gpu_cache["ts"] = time.monotonic()
+        _gpu_sampling = False
+
+
+def get_gpu_telemetry() -> dict:
+    global _gpu_sampling
+    throttle = _gpu_cache["throttle"]
+    util_pct = _gpu_cache["util_pct"]
+    name = _gpu_cache["name"]
+
+    # Try NVIDIA first if present, otherwise sample Intel/Windows GPU 3D engine asynchronously.
+    nvidia_ok = False
     try:
         out = subprocess.check_output(
             [
@@ -116,36 +158,41 @@ def get_gpu_telemetry() -> dict:
             ],
             text=True,
             stderr=subprocess.DEVNULL,
-            timeout=1.0,
+            timeout=0.5,
         ).strip()
         if out:
             parts = [p.strip() for p in out.splitlines()[0].split(",")]
             if len(parts) >= 3:
-                name = parts[0] or "GPU"
-                raw_util = parts[1].replace("%", "").strip()
+                name = parts[0] or name
                 try:
-                    util_pct = float(raw_util)
+                    util_pct = float(parts[1].replace("%", "").strip())
                 except ValueError:
                     util_pct = None
                 throttle = decode_nvidia_throttle(parts[2])
+                nvidia_ok = True
     except Exception:
         pass
+
+    if not nvidia_ok and os.name == "nt" and not _gpu_sampling and (time.monotonic() - _gpu_cache["ts"]) > 2.0:
+        _gpu_sampling = True
+        threading.Thread(target=_sample_windows_gpu, daemon=True).start()
 
     return {
         "available": "GPU" in AVAILABLE_DEVICES or util_pct is not None,
         "active_for_nova": ACTIVE_DEVICE == "GPU",
         "name": name,
         "usage_pct": util_pct,
-        "throttle": throttle,
+        "throttle": throttle if ("GPU" in AVAILABLE_DEVICES or nvidia_ok) else "UNAVAILABLE",
     }
 
 
 def get_npu_telemetry() -> dict:
+    has_npu = "NPU" in AVAILABLE_DEVICES
     return {
-        "available": "NPU" in AVAILABLE_DEVICES,
+        "available": has_npu,
         "active_for_nova": ACTIVE_DEVICE == "NPU",
         "last_latency_ms": LAST_NOVA_LATENCY_MS,
-        "throttle": "UNAVAILABLE",
+        "throttle": "NONE" if has_npu else "NO NPU",
     }
 
 

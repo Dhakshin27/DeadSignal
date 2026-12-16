@@ -329,7 +329,7 @@ function startFpsSampler() {
 }
 
 function throttleClass(val) {
-  if (!val || val === 'UNAVAILABLE' || val === 'OFFLINE') return 'hw-na';
+  if (!val || val === 'UNAVAILABLE' || val === 'OFFLINE' || val === 'NO NPU') return 'hw-na';
   if (val === 'NONE') return 'hw-ok';
   return 'hw-bad';
 }
@@ -338,7 +338,8 @@ function renderHwPanel(panel, data) {
   const fmt = (v, s = '') => (v === null || v === undefined ? '—' : `${v}${s}`);
   const npuRole = data.npu?.active_for_nova ? 'ACTIVE' : (data.npu?.available ? 'IDLE' : 'N/A');
   const npuLat = data.npu?.last_latency_ms != null ? `${data.npu.last_latency_ms}ms` : '—';
-  const gpuRole = data.gpu?.active_for_nova ? 'NOVA+GFX' : 'GFX';
+  const gpuTag = (data.gpu?.name || '').includes('Intel') ? 'Intel iGPU' : 'GPU';
+  const gpuRole = data.gpu?.active_for_nova ? `${gpuTag} · AI+GFX` : `${gpuTag} · GFX`;
   const cpuClock = data.cpu?.freq_mhz ? `${data.cpu.freq_mhz}MHz` : '—';
   const aiDev = data.active_device || state.stats.aiDevice || '—';
   const fpsText = fpsVal != null ? `${fpsVal} FPS` : '— FPS';
