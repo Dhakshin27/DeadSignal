@@ -2,3 +2,5 @@ fastapi
 uvicorn
 pydantic
 openvino-genai
+psutil
+
